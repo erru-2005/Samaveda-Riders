@@ -15,7 +15,7 @@ import axios from "axios";
 export default function LoginScreen() {
   const [phone_number, setphone_number] = useState("");
   const [loading, setloading] = useState(false);
-  const [countryCode, setCountryCode] = useState("+880");
+  const [countryCode, setCountryCode] = useState("+91");
   const toast = useToast();
 
   const handleSubmit = async () => {
@@ -34,7 +34,7 @@ export default function LoginScreen() {
           setloading(false);
           router.push({
             pathname: "/(routes)/otp-verification",
-            params: { phoneNumber },
+            params: { phoneNumber, token: res.data.token },
           });
         })
         .catch((error) => {

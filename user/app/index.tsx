@@ -32,10 +32,10 @@ export default function Index() {
   }, []);
 
   if (isLoading) {
-    return null; 
+    return null;
   }
 
   return (
-    <Redirect href={!isLoggedIn ? "/(routes)/onboarding" : "/(tabs)/home"} />
+    <Redirect href={!isLoggedIn ? "/onboarding" : "/(tabs)/home"} />
   );
 }

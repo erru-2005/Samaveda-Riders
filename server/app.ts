@@ -1,16 +1,18 @@
 require("dotenv").config();
 import express, { NextFunction, Request, Response } from "express";
 import cookieParser from "cookie-parser";
+import cors from "cors";
 import userRouter from "./routes/user.route";
-import Nylas from "nylas";
 import driverRouter from "./routes/driver.route";
 
 export const app = express();
 
-export const nylas = new Nylas({
-  apiKey: process.env.NYLAS_API_KEY!,
-  apiUri: "https://api.eu.nylas.com",
-});
+
+// CORS middleware - allow requests from mobile app
+app.use(cors({
+  origin: true, // Allow all origins (for development)
+  credentials: true,
+}));
 
 // body parser
 app.use(express.json({ limit: "50mb" }));

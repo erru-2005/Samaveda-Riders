@@ -10,6 +10,7 @@ import {
   verifyingEmailOtp,
   verifyPhoneOtpForLogin,
   verifyPhoneOtpForRegistration,
+  createNewDriver,
 } from "../controllers/driver.controller";
 import { isAuthenticatedDriver } from "../middleware/isAuthenticated";
 
@@ -22,6 +23,8 @@ driverRouter.post("/login", verifyPhoneOtpForLogin);
 driverRouter.post("/verify-otp", verifyPhoneOtpForRegistration);
 
 driverRouter.post("/registration-driver", verifyingEmailOtp);
+
+driverRouter.post("/create-driver", createNewDriver);
 
 driverRouter.get("/me", isAuthenticatedDriver, getLoggedInDriverData);
 

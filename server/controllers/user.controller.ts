@@ -3,7 +3,7 @@ import { NextFunction, Request, Response } from "express";
 import twilio from "twilio";
 import prisma from "../utils/prisma";
 import jwt from "jsonwebtoken";
-import { nylas } from "../app";
+import nodemailer from "nodemailer";
 import { sendToken } from "../utils/send-token";
 const accountSid = process.env.TWILIO_ACCOUNT_SID;
 const authToken = process.env.TWILIO_AUTH_TOKEN;
@@ -19,21 +19,36 @@ export const registerUser = async (
 ) => {
   try {
     const { phone_number } = req.body;
+    const formattedPhoneNumber = phone_number.startsWith("+")
+      ? phone_number
+      : `+${phone_number}`;
+
+    const otp = Math.floor(1000 + Math.random() * 9000).toString();
+
+    const token = jwt.sign(
+      { phone_number, otp },
+      process.env.PHONE_ACTIVATION_SECRET!,
+      { expiresIn: "5m" }
+    );
+
+    console.log("User Phone OTP for verification: ", otp);
+
     try {
-      await client.verify.v2
-        ?.services(process.env.TWILIO_SERVICE_SID!)
-        .verifications.create({
-          channel: "sms",
-          to: phone_number,
-        });
+      await client.messages.create({
+        body: `Your Ridewave verification code is ${otp}`,
+        from: process.env.TWILIO_PHONE_NUMBER,
+        to: formattedPhoneNumber,
+      });
 
       res.status(201).json({
         success: true,
+        token,
       });
     } catch (error) {
       console.log(error);
       res.status(400).json({
         success: false,
+        message: "Failed to send OTP",
       });
     }
   } catch (error) {
@@ -51,19 +66,24 @@ export const verifyOtp = async (
   next: NextFunction
 ) => {
   try {
-    const { phone_number, otp } = req.body;
+    const { phone_number, otp, token } = req.body;
 
     try {
-      await client.verify.v2
-        .services(process.env.TWILIO_SERVICE_SID!)
-        .verificationChecks.create({
-          to: phone_number,
-          code: otp,
+      const decoded: any = jwt.verify(token, process.env.PHONE_ACTIVATION_SECRET!);
+
+      console.log("User Received OTP: ", otp, " Expected OTP: ", decoded.otp);
+
+      if (!decoded || String(decoded.otp) !== String(otp)) {
+        return res.status(400).json({
+          success: false,
+          message: "OTP is incorrect or expired!",
         });
+      }
+
       // is user exist
       const isUserExist = await prisma.user.findUnique({
         where: {
-          phone_number,
+          phone_number: decoded.phone_number,
         },
       });
       if (isUserExist) {
@@ -72,7 +92,7 @@ export const verifyOtp = async (
         // create account
         const user = await prisma.user.create({
           data: {
-            phone_number: phone_number,
+            phone_number: decoded.phone_number,
           },
         });
         res.status(200).json({
@@ -85,7 +105,7 @@ export const verifyOtp = async (
       console.log(error);
       res.status(400).json({
         success: false,
-        message: "Something went wrong!",
+        message: "Your OTP is incorrect or expired!",
       });
     }
   } catch (error) {
@@ -118,22 +138,36 @@ export const sendingOtpToEmail = async (
       },
       process.env.EMAIL_ACTIVATION_SECRET!,
       {
-        expiresIn: "5m",
+        expiresIn: "30m",
       }
     );
+
+    console.log("User Email OTP for verification: ", otp);
+
     try {
-      await nylas.messages.send({
-        identifier: process.env.USER_GRANT_ID!,
-        requestBody: {
-          to: [{ name: name, email: email }],
-          subject: "Verify your email address!",
-          body: `
-          <p>Hi ${name},</p>
-      <p>Your Ridewave verification code is ${otp}. If you didn't request for this OTP, please ignore this email!</p>
-      <p>Thanks,<br>Ridewave Team</p>
-          `,
+      const transporter = nodemailer.createTransport({
+        host: process.env.SMTP_HOST,
+        port: parseInt(process.env.SMTP_PORT || "465"),
+        secure: true,
+        auth: {
+          user: process.env.EMAIL_USER,
+          pass: process.env.EMAIL_PASS,
         },
       });
+
+      const mailOptions = {
+        from: process.env.EMAIL_USER,
+        to: email,
+        subject: "Verify your email address!",
+        html: `
+          <p>Hi ${name},</p>
+          <p>Your Ridewave verification code is ${otp}. If you didn't request for this OTP, please ignore this email!</p>
+          <p>Thanks,<br>Ridewave Team</p>
+        `,
+      };
+
+      await transporter.sendMail(mailOptions);
+
       res.status(201).json({
         success: true,
         token,
@@ -164,7 +198,9 @@ export const verifyingEmail = async (
       process.env.EMAIL_ACTIVATION_SECRET!
     );
 
-    if (newUser.otp !== otp) {
+    console.log("User Received Email OTP: ", otp, " Expected Email OTP: ", newUser.otp);
+
+    if (String(newUser.otp) !== String(otp)) {
       return res.status(400).json({
         success: false,
         message: "OTP is not correct or expired!",
@@ -178,7 +214,14 @@ export const verifyingEmail = async (
         id: userId,
       },
     });
-    if (user?.email === null) {
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found!",
+      });
+    }
+
+    if (user.email === null) {
       const updatedUser = await prisma.user.update({
         where: {
           id: userId,
@@ -189,12 +232,20 @@ export const verifyingEmail = async (
         },
       });
       await sendToken(updatedUser, res);
+    } else {
+      await sendToken(user, res);
     }
-  } catch (error) {
+  } catch (error: any) {
     console.log(error);
+    if (error.name === "TokenExpiredError") {
+      return res.status(400).json({
+        success: false,
+        message: "Your OTP is expired!",
+      });
+    }
     res.status(400).json({
       success: false,
-      message: "Your otp is expired!",
+      message: error.message || "Something went wrong!",
     });
   }
 };

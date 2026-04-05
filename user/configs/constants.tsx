@@ -22,4 +22,4 @@ export const slides = [
   },
 ];
 
-export const ws = new WebSocket("ws://192.168.1.2:8080");
+export const ws = new WebSocket("ws://192.168.1.4:8080");

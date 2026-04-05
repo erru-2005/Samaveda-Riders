@@ -18,7 +18,7 @@ export default function EmailVerificationScreen() {
   const [otp, setOtp] = useState("");
   const [loader, setLoader] = useState(false);
   const { user } = useLocalSearchParams() as any;
-  const parsedUser = JSON.parse(user);
+  const [parsedUser, setParsedUser] = useState(JSON.parse(user));
 
   const handleSubmit = async () => {
     setLoader(true);
@@ -35,9 +35,38 @@ export default function EmailVerificationScreen() {
       })
       .catch((error) => {
         setLoader(false);
-        Toast.show(error.message, {
+        const errorMessage = error.response?.data?.message || error.message;
+        Toast.show(errorMessage, {
           placement: "bottom",
           type: "danger",
+        });
+      });
+  };
+
+  const handleResend = async () => {
+    setLoader(true);
+    await axios
+      .post(`${process.env.EXPO_PUBLIC_SERVER_URI}/email-otp-request`, {
+        email: parsedUser.email,
+        name: parsedUser.name,
+        userId: parsedUser.id,
+      })
+      .then((res) => {
+        setLoader(false);
+        setParsedUser((prev: any) => ({
+          ...prev,
+          token: res.data.token,
+        }));
+        Toast.show("OTP Sent Successfully!", {
+          type: "success",
+          placement: "bottom",
+        });
+      })
+      .catch((error) => {
+        setLoader(false);
+        Toast.show("Something went wrong!", {
+          type: "danger",
+          placement: "bottom",
         });
       });
   };
@@ -75,7 +104,7 @@ export default function EmailVerificationScreen() {
               ]}
             >
               <Text style={[commonStyles.regularText]}>Not Received yet?</Text>
-              <TouchableOpacity>
+              <TouchableOpacity onPress={() => handleResend()}>
                 <Text style={[style.signUpText, { color: "#000" }]}>
                   Resend it
                 </Text>

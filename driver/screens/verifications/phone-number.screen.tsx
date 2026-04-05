@@ -32,6 +32,7 @@ export default function PhoneNumberVerificationScreen() {
           .post(`${process.env.EXPO_PUBLIC_SERVER_URI}/driver/verify-otp`, {
             phone_number: driver.phone_number,
             otp: otpNumbers,
+            token: driver.token,
             ...driver,
           })
           .then((res) => {
@@ -46,7 +47,8 @@ export default function PhoneNumberVerificationScreen() {
             });
           })
           .catch((error) => {
-            Toast.show("Your otp is incorrect or expired!", {
+            setLoader(false);
+            Toast.show(error.response?.data?.message || "Your otp is incorrect or expired!", {
               placement: "bottom",
               type: "danger",
             });
@@ -58,14 +60,23 @@ export default function PhoneNumberVerificationScreen() {
           .post(`${process.env.EXPO_PUBLIC_SERVER_URI}/driver/login`, {
             phone_number: driver.phone_number,
             otp: otpNumbers,
+            token: driver.token,
           })
           .then(async (res) => {
             setLoader(false);
-            await AsyncStorage.setItem("accessToken", res.data.accessToken);
-            router.push("/(tabs)/home");
+            if (res.data.isNewDriver) {
+              router.push({
+                pathname: "/(routes)/signup",
+                params: { phone_number: res.data.phone_number },
+              });
+            } else {
+              await AsyncStorage.setItem("accessToken", res.data.accessToken);
+              router.push("/(tabs)/home");
+            }
           })
           .catch((error) => {
-            Toast.show("Your otp is incorrect or expired!", {
+            setLoader(false);
+            Toast.show(error.response?.data?.message || "Your otp is incorrect or expired!", {
               placement: "bottom",
               type: "danger",
             });

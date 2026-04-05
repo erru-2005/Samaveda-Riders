@@ -32,7 +32,7 @@ import * as Device from "expo-device";
 import { router } from "expo-router";
 
 export default function HomeScreen() {
-  const notificationListener = useRef<any>();
+  const notificationListener = useRef<any>(null);
   const { driver, loading: DriverDataLoading } = useGetDriverData();
   const [userData, setUserData] = useState<any>(null);
   const [isOn, setIsOn] = useState<any>();
@@ -52,60 +52,105 @@ export default function HomeScreen() {
   const [currentLocation, setCurrentLocation] = useState<any>(null);
   const [lastLocation, setLastLocation] = useState<any>(null);
   const [recentRides, setrecentRides] = useState([]);
-  const ws = new WebSocket("ws://192.168.1.2:8080");
+  const ws = useRef<WebSocket | null>(null);
 
   const { colors } = useTheme();
 
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowAlert: true,
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-    }),
-  });
-
+  // socket updates
   useEffect(() => {
-    notificationListener.current =
-      Notifications.addNotificationReceivedListener((notification) => {
-        // Handle the notification and extract data
-        const orderData = JSON.parse(
-          notification.request.content.data.orderData
-        );
-        setIsModalVisible(true);
-        setCurrentLocation({
-          latitude: orderData.currentLocation.latitude,
-          longitude: orderData.currentLocation.longitude,
-        });
-        setMarker({
-          latitude: orderData.marker.latitude,
-          longitude: orderData.marker.longitude,
-        });
-        setRegion({
-          latitude:
-            (orderData.currentLocation.latitude + orderData.marker.latitude) /
-            2,
-          longitude:
-            (orderData.currentLocation.longitude + orderData.marker.longitude) /
-            2,
-          latitudeDelta:
-            Math.abs(
-              orderData.currentLocation.latitude - orderData.marker.latitude
-            ) * 2,
-          longitudeDelta:
-            Math.abs(
-              orderData.currentLocation.longitude - orderData.marker.longitude
-            ) * 2,
-        });
-        setdistance(orderData.distance);
-        setcurrentLocationName(orderData.currentLocationName);
-        setdestinationLocationName(orderData.destinationLocation);
-        setUserData(orderData.user);
-      });
+    const socketUri = process.env.EXPO_PUBLIC_WS_URI;
+    if (!socketUri) {
+      console.log("WebSocket URI not found in environment variables");
+      return;
+    }
+
+    ws.current = new WebSocket(socketUri);
+
+    ws.current.onopen = () => {
+      console.log("Connected to WebSocket server:", socketUri);
+      setWsConnected(true);
+    };
+
+    ws.current.onmessage = (e) => {
+      const message = JSON.parse(e.data);
+      console.log("Received message:", message);
+      // Handle received location updates here
+    };
+
+    ws.current.onerror = (e: any) => {
+      console.log("WebSocket error:", e.message || "Failed to connect");
+    };
+
+    ws.current.onclose = (e) => {
+      console.log("WebSocket closed:", e.code, e.reason);
+      setWsConnected(false);
+    };
 
     return () => {
-      Notifications.removeNotificationSubscription(
-        notificationListener.current
-      );
+      if (ws.current) {
+        ws.current.close();
+      }
+    };
+  }, []);
+
+  if (Constants.appOwnership !== "expo") {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowAlert: true,
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+        shouldShowBanner: true,
+        shouldShowList: true,
+      }),
+    });
+  }
+
+  useEffect(() => {
+    if (Constants.appOwnership !== "expo") {
+      notificationListener.current =
+        Notifications.addNotificationReceivedListener((notification) => {
+          // Handle the notification and extract data
+          const orderData = JSON.parse(
+            notification.request.content.data.orderData as string
+          );
+          setIsModalVisible(true);
+          setCurrentLocation({
+            latitude: orderData.currentLocation.latitude,
+            longitude: orderData.currentLocation.longitude,
+          });
+          setMarker({
+            latitude: orderData.marker.latitude,
+            longitude: orderData.marker.longitude,
+          });
+          setRegion({
+            latitude:
+              (orderData.currentLocation.latitude + orderData.marker.latitude) /
+              2,
+            longitude:
+              (orderData.currentLocation.longitude +
+                orderData.marker.longitude) /
+              2,
+            latitudeDelta:
+              Math.abs(
+                orderData.currentLocation.latitude - orderData.marker.latitude
+              ) * 2,
+            longitudeDelta:
+              Math.abs(
+                orderData.currentLocation.longitude -
+                orderData.marker.longitude
+              ) * 2,
+          });
+          setdistance(orderData.distance);
+          setcurrentLocationName(orderData.currentLocationName);
+          setdestinationLocationName(orderData.destinationLocation);
+          setUserData(orderData.user);
+        });
+    }
+
+    return () => {
+      if (notificationListener.current) {
+        notificationListener.current.remove();
+      }
     };
   }, []);
 
@@ -122,6 +167,9 @@ export default function HomeScreen() {
   }, []);
 
   async function registerForPushNotificationsAsync() {
+    if (Constants.appOwnership === "expo") {
+      return;
+    }
     if (Device.isDevice) {
       const { status: existingStatus } =
         await Notifications.getPermissionsAsync();
@@ -173,32 +221,6 @@ export default function HomeScreen() {
     }
   }
 
-  // socket updates
-  useEffect(() => {
-    ws.onopen = () => {
-      console.log("Connected to WebSocket server");
-      setWsConnected(true);
-    };
-
-    ws.onmessage = (e) => {
-      const message = JSON.parse(e.data);
-      console.log("Received message:", message);
-      // Handle received location updates here
-    };
-
-    ws.onerror = (e: any) => {
-      console.log("WebSocket error:", e.message);
-    };
-
-    ws.onclose = (e) => {
-      console.log("WebSocket closed:", e.code, e.reason);
-    };
-
-    return () => {
-      ws.close();
-    };
-  }, []);
-
   const haversineDistance = (coords1: any, coords2: any) => {
     const toRad = (x: any) => (x * Math.PI) / 180;
 
@@ -211,9 +233,9 @@ export default function HomeScreen() {
     const a =
       Math.sin(deltaLat / 2) * Math.sin(deltaLat / 2) +
       Math.cos(lat1) *
-        Math.cos(lat2) *
-        Math.sin(deltaLon / 2) *
-        Math.sin(deltaLon / 2);
+      Math.cos(lat2) *
+      Math.sin(deltaLon / 2) *
+      Math.sin(deltaLon / 2);
     const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 
     const distance = R * c; // Distance in meters
@@ -230,14 +252,14 @@ export default function HomeScreen() {
       })
       .then((res) => {
         if (res.data) {
-          if (ws.readyState === WebSocket.OPEN) {
+          if (ws.current?.readyState === WebSocket.OPEN) {
             const message = JSON.stringify({
               type: "locationUpdate",
               data: location,
               role: "driver",
               driver: res.data.driver.id!,
             });
-            ws.send(message);
+            ws.current?.send(message);
           }
         }
       })
@@ -269,7 +291,7 @@ export default function HomeScreen() {
           ) {
             setCurrentLocation(newLocation);
             setLastLocation(newLocation);
-            if (ws.readyState === WebSocket.OPEN) {
+            if (ws.current?.readyState === WebSocket.OPEN) {
               await sendLocationUpdate(newLocation);
             }
           }
@@ -385,30 +407,53 @@ export default function HomeScreen() {
   };
 
   return (
-    <View style={[external.fx_1]}>
-      <View style={styles.spaceBelow}>
-        <Header isOn={isOn} toggleSwitch={() => handleStatusChange()} />
-        <FlatList
-          data={rideData}
-          numColumns={2}
-          renderItem={({ item }) => (
-            <RenderRideItem item={item} colors={colors} />
-          )}
-        />
-        <View style={[styles.rideContainer, { backgroundColor: colors.card }]}>
-          <Text style={[styles.rideTitle, { color: colors.text }]}>
-            Recent Rides
-          </Text>
-          <ScrollView>
-            {recentRides?.map((item: any, index: number) => (
-              <RideCard item={item} key={index} />
-            ))}
-            {recentRides?.length === 0 && (
-              <Text>You didn't take any ride yet!</Text>
-            )}
-          </ScrollView>
-        </View>
-      </View>
+    <View style={[external.fx_1, { backgroundColor: colors.background }]}>
+      <Header isOn={isOn} toggleSwitch={() => handleStatusChange()} />
+      <FlatList
+        data={recentRides}
+        keyExtractor={(item: any, index: number) => index.toString()}
+        renderItem={({ item }) => <RideCard item={item} />}
+        ListHeaderComponent={
+          <View style={{ paddingHorizontal: windowWidth(20) }}>
+            <View
+              style={{
+                flexDirection: "row",
+                flexWrap: "wrap",
+                justifyContent: "space-between",
+                marginVertical: windowHeight(15),
+              }}
+            >
+              {rideData.map((item, index) => (
+                <View
+                  key={index}
+                  style={{ width: "48%", marginBottom: windowHeight(15) }}
+                >
+                  <RenderRideItem item={item} colors={colors} />
+                </View>
+              ))}
+            </View>
+            <Text
+              style={[
+                styles.rideTitle,
+                { color: colors.text, marginBottom: windowHeight(10) },
+              ]}
+            >
+              Recent Rides
+            </Text>
+          </View>
+        }
+        ListEmptyComponent={
+          <View style={{ alignItems: "center", marginTop: windowHeight(20) }}>
+            <Text style={{ color: colors.text, opacity: 0.5 }}>
+              You didn't take any ride yet!
+            </Text>
+          </View>
+        }
+        contentContainerStyle={[
+          external.Pb_30,
+          { paddingHorizontal: windowWidth(10) },
+        ]}
+      />
       <Modal
         transparent={true}
         visible={isModalVisible}

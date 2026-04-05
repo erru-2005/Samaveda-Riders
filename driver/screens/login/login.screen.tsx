@@ -11,11 +11,11 @@ import { router } from "expo-router";
 import PhoneNumberInput from "@/components/login/phone-number.input";
 import { Toast } from "react-native-toast-notifications";
 import axios from "axios";
- 
+
 export default function LoginScreen() {
   const [phone_number, setphone_number] = useState("");
   const [loading, setloading] = useState(false);
-  const [countryCode, setCountryCode] = useState("+880");
+  const [countryCode, setCountryCode] = useState("+91");
 
   const handleSubmit = async () => {
     if (phone_number === "" || countryCode === "") {
@@ -33,6 +33,7 @@ export default function LoginScreen() {
           setloading(false);
           const driver = {
             phone_number: phoneNumber,
+            token: res.data.token,
           };
           router.push({
             pathname: "/(routes)/verification-phone-number",

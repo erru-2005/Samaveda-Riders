@@ -1,6 +1,7 @@
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState } from "react";
-import "react-native-reanimated";
+// Temporarily disabled for Expo Go compatibility - use development build for full reanimated support
+// import "react-native-reanimated";
 import { Stack } from "expo-router";
 import { ToastProvider } from "react-native-toast-notifications";
 import { LogBox } from "react-native";
@@ -38,7 +39,7 @@ function RootLayoutNav() {
     <ToastProvider>
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="index" />
-        <Stack.Screen name="/(routes)/onboarding/index" />
+
       </Stack>
     </ToastProvider>
   );

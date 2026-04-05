@@ -30,14 +30,14 @@ import moment from "moment";
 import { parseDuration } from "@/utils/time/parse.duration";
 import Button from "@/components/common/button";
 import { useGetUserData } from "@/hooks/useGetUserData";
-import * as Notifications from "expo-notifications";
+// import * as Notifications from "expo-notifications"; // Temporarily disabled for Expo Go compatibility (SDK 53+)
 import * as Device from "expo-device";
 import Constants from "expo-constants";
 
 export default function RidePlanScreen() {
   const { user } = useGetUserData();
   const ws = useRef<any>(null);
-  const notificationListener = useRef<any>();
+  const notificationListener = useRef<any>(null);
   const [wsConnected, setWsConnected] = useState(false);
   const [places, setPlaces] = useState<any>([]);
   const [query, setQuery] = useState("");
@@ -63,35 +63,35 @@ export default function RidePlanScreen() {
   const [selectedDriver, setselectedDriver] = useState<DriverType>();
   const [driverLoader, setdriverLoader] = useState(true);
 
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowAlert: true,
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-    }),
-  });
+  // Notifications.setNotificationHandler({
+  //   handleNotification: async () => ({
+  //     shouldShowAlert: true,
+  //     shouldPlaySound: true,
+  //     shouldSetBadge: false,
+  //   }),
+  // });
 
-  useEffect(() => {
-    notificationListener.current =
-      Notifications.addNotificationReceivedListener((notification) => {
-        const orderData = {
-          currentLocation: notification.request.content.data.currentLocation,
-          marker: notification.request.content.data.marker,
-          distance: notification.request.content.data.distance,
-          driver: notification.request.content.data.orderData,
-        };
-        router.push({
-          pathname: "/(routes)/ride-details",
-          params: { orderData: JSON.stringify(orderData) },
-        });
-      });
+  // useEffect(() => {
+  //   notificationListener.current =
+  //     Notifications.addNotificationReceivedListener((notification) => {
+  //       const orderData = {
+  //         currentLocation: notification.request.content.data.currentLocation,
+  //         marker: notification.request.content.data.marker,
+  //         distance: notification.request.content.data.distance,
+  //         driver: notification.request.content.data.orderData,
+  //       };
+  //       router.push({
+  //         pathname: "/(routes)/ride-details",
+  //         params: { orderData: JSON.stringify(orderData) },
+  //       });
+  //     });
 
-    return () => {
-      Notifications.removeNotificationSubscription(
-        notificationListener.current
-      );
-    };
-  }, []);
+  //   return () => {
+  //     Notifications.removeNotificationSubscription(
+  //       notificationListener.current
+  //     );
+  //   };
+  // }, []);
 
   useEffect(() => {
     (async () => {
@@ -121,9 +121,14 @@ export default function RidePlanScreen() {
   }, []);
 
   const initializeWebSocket = () => {
-    ws.current = new WebSocket("ws://192.168.1.2:8080");
+    const wsUri = process.env.EXPO_PUBLIC_WS_URI;
+    if (!wsUri) {
+      console.log("WebSocket URI not found");
+      return;
+    }
+    ws.current = new WebSocket(wsUri);
     ws.current.onopen = () => {
-      console.log("Connected to websocket server");
+      console.log("Connected to websocket server:", wsUri);
       setWsConnected(true);
     };
 
@@ -150,11 +155,20 @@ export default function RidePlanScreen() {
     };
   }, []);
 
-  useEffect(() => {
-    registerForPushNotificationsAsync();
-  }, []);
+  // useEffect(() => {
+  //   registerForPushNotificationsAsync();
+  // }, []);
 
   async function registerForPushNotificationsAsync() {
+    /* 
+    // Push notifications are not supported in Expo Go for SDK 53+. 
+    // This code will cause a crash in Expo Go.
+    // To use push notifications, you must use a Development Build.
+    
+    if (Constants.executionEnvironment === 'storeClient') {
+      console.log("Push notifications are not supported in Expo Go for SDK 53+. Skipping registration.");
+      return;
+    }
     if (Device.isDevice) {
       const { status: existingStatus } =
         await Notifications.getPermissionsAsync();
@@ -204,6 +218,7 @@ export default function RidePlanScreen() {
         lightColor: "#FF231F7C",
       });
     }
+    */
   }
 
   const fetchPlaces = async (input: any) => {
@@ -512,8 +527,8 @@ export default function RidePlanScreen() {
                               driver?.vehicle_type === "Car"
                                 ? require("@/assets/images/vehicles/car.png")
                                 : driver?.vehicle_type === "Motorcycle"
-                                ? require("@/assets/images/vehicles/bike.png")
-                                : require("@/assets/images/vehicles/bike.png")
+                                  ? require("@/assets/images/vehicles/bike.png")
+                                  : require("@/assets/images/vehicles/bike.png")
                             }
                             style={{ width: 90, height: 80 }}
                           />

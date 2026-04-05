@@ -51,7 +51,7 @@ export default function Input({
         placeholderTextColor={color.secondaryFont}
         keyboardType={keyboardType}
         value={value}
-        aria-disabled={disabled}
+        editable={!disabled}
         onChangeText={onChangeText}
       />
       {showWarning && <Text style={[styles.warning]}>{warning}</Text>}

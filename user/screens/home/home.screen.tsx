@@ -1,4 +1,5 @@
-import { View, Text, SafeAreaView, FlatList, ScrollView } from "react-native";
+import { View, Text, FlatList, ScrollView } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import styles from "./styles";
 import { commonStyles } from "@/styles/common.style";
 import { external } from "@/styles/external.style";

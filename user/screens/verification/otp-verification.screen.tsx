@@ -18,7 +18,8 @@ export default function OtpVerificationScreen() {
   const [otp, setOtp] = useState("");
   const [loader, setLoader] = useState(false);
   const toast = useToast();
-  const { phoneNumber } = useLocalSearchParams();
+  const { phoneNumber, token: initialToken } = useLocalSearchParams();
+  const [token, setToken] = useState(initialToken);
 
   const handleSubmit = async () => {
     if (otp === "") {
@@ -32,6 +33,7 @@ export default function OtpVerificationScreen() {
         .post(`${process.env.EXPO_PUBLIC_SERVER_URI}/verify-otp`, {
           phone_number: phoneNumber,
           otp: otpNumbers,
+          token: token,
         })
         .then(async (res) => {
           setLoader(false);
@@ -54,6 +56,29 @@ export default function OtpVerificationScreen() {
           });
         });
     }
+  };
+
+  const handleResend = async () => {
+    setLoader(true);
+    await axios
+      .post(`${process.env.EXPO_PUBLIC_SERVER_URI}/registration`, {
+        phone_number: phoneNumber,
+      })
+      .then((res) => {
+        setLoader(false);
+        setToken(res.data.token);
+        toast.show("OTP Sent Successfully!", {
+          type: "success",
+          placement: "bottom",
+        });
+      })
+      .catch((error) => {
+        setLoader(false);
+        toast.show("Something went wrong!", {
+          type: "danger",
+          placement: "bottom",
+        });
+      });
   };
 
   return (
@@ -89,7 +114,7 @@ export default function OtpVerificationScreen() {
               ]}
             >
               <Text style={[commonStyles.regularText]}>Not Received yet?</Text>
-              <TouchableOpacity>
+              <TouchableOpacity onPress={() => handleResend()}>
                 <Text style={[style.signUpText, { color: "#000" }]}>
                   Resend it
                 </Text>
